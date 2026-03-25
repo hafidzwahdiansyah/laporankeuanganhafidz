@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Keuangan</title>
+
+<style>
+body {
+  font-family: Arial;
+  background: #0f172a;
+  margin: 0;
+  color: white;
+}
+
+.header {
+  padding: 15px;
+  text-align: center;
+  background: #1e293b;
+  font-weight: bold;
+}
+
+.container {
+  padding: 15px;
+}
+
+.card {
+  background: #1e293b;
+  padding: 15px;
+  border-radius: 10px;
+  margin-bottom: 15px;
+}
+
+.summary {
+  display: flex;
+  gap: 10px;
+}
+
+.box {
+  flex: 1;
+  background: #334155;
+  padding: 15px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.total {
+  color: #22c55e;
+  font-size: 20px;
+}
+
+input {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: none;
+  margin-bottom: 10px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  background: white;
+  color: black;
+  border-collapse: collapse;
+}
+
+th {
+  background: #2563eb;
+  color: white;
+}
+
+th, td {
+  padding: 10px;
+  border-bottom: 1px solid #ddd;
+  text-align: center; /* 🔥 ini bikin semua rata tengah */
+}   
+
+td:last-child {
+  text-align: right;
+  font-weight: bold;
+}
+
+@media(max-width:600px){
+  .summary { flex-direction: column; }
+}
+@media(max-width:600px){
+
+  body {
+    font-size: 14px;
+  }
+
+  th, td {
+    padding: 8px;
+    font-size: 13px;
+  }
+
+  input {
+    font-size: 14px;
+  }
+
+  .header {
+    font-size: 16px;
+  }
+
+  .total {
+    font-size: 18px;
+  }
+
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">💰 Dashboard Keuangan</div>
+
+<div class="container">
+
+  <div class="card">
+    <div class="summary">
+      <div class="box">
+        <div>Total Pengeluaran</div>
+        <div id="total" class="total">Rp 0</div>
+      </div>
+
+      <div class="box">
+        <div>Transaksi</div>
+        <div id="count">0</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <input id="search" placeholder="Cari...">
+
+    <div class="table-wrap">
+      <table id="table"></table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+
+// 🔥 FIX BULAN TOTAL (NO DATE, NO BUG)
+function getMonthSafe(val){
+  if(!val) return null;
+
+  // ambil format "3/25/2026"
+  let str = String(val).split(" ")[0];
+
+  let parts = str.split("/");
+
+  if(parts.length === 3){
+    return parseInt(parts[0]) - 1; // 0-11
+  }
+
+  return null;
+}
+
+
+// 🔥 DATA GOOGLE SHEETS
+const url = "https://docs.google.com/spreadsheets/d/1c17ZDDXE9S9R4JP087kYgXq_iB2cias2iSp1q_A9ysA/gviz/tq?gid=0";
+
+let data = [];
+
+fetch(url)
+.then(res => res.text())
+.then(text => {
+
+  const json = JSON.parse(text.substring(47).slice(0,-2));
+  const cols = json.table.cols.map(c => c.label);
+  data = json.table.rows;
+
+  render(data, cols);
+  hitung(data);
+
+});
+
+function render(rows, cols){
+  let html = "<thead><tr>";
+
+  // 🔥 HEADER TANPA TIMESTAMP
+  cols.forEach((c,i) => {
+    if(i === 0) return; // skip timestamp
+
+    // opsional: rename kolom Tanggal
+    if(i === 1){
+      html += `<th>Tanggal</th>`;
+    } else {
+      html += `<th>${c}</th>`;
+    }
+  });
+
+  html += "</tr></thead><tbody>";
+
+  rows.forEach(r => {
+    html += "<tr>";
+
+    r.c.forEach((cell,i) => {
+
+      // 🔥 SKIP TIMESTAMP
+      if(i === 0) return;
+
+      let val = cell ? cell.v : "";
+
+      // 🔥 FORMAT TANGGAL
+      if(i === 1){
+        val = formatTanggal(val);
+      }
+
+      // 🔥 FORMAT RUPIAH
+      if(i === r.c.length - 1){
+        val = "Rp " + (parseInt(val)||0).toLocaleString("id-ID");
+      }
+
+      html += `<td>${val}</td>`;
+    });
+
+    html += "</tr>";
+  });
+
+  html += "</tbody>";
+  document.getElementById("table").innerHTML = html;
+}
+
+
+// 🔥 HITUNG
+function hitung(rows){
+  let total = 0;
+  let count = 0;
+
+  rows.forEach(r => {
+    let jumlah = r.c[r.c.length-1]?.v || 0;
+    jumlah = parseInt(String(jumlah).replace(/[^\d]/g,'')) || 0;
+
+    total += jumlah;
+    count++;
+  });
+
+  document.getElementById("total").innerText =
+    "Rp " + total.toLocaleString("id-ID");
+
+  document.getElementById("count").innerText = count;
+}
+function formatTanggal(val){
+  if(!val) return "";
+
+  // ambil angka dari Date(2026,2,25)
+  if(typeof val === "string" && val.includes("Date")){
+    let p = val.match(/\d+/g);
+
+    let tahun = p[0];
+    let bulan = parseInt(p[1]);
+    let hari = p[2];
+
+    let namaBulan = [
+      "Januari","Februari","Maret","April","Mei","Juni",
+      "Juli","Agustus","September","Oktober","November","Desember"
+    ];
+
+    return `${hari} ${namaBulan[bulan]} ${tahun}`;
+  }
+
+  return val;
+}
+
+// 🔍 SEARCH
+document.getElementById("search").addEventListener("keyup", function(){
+  const key = this.value.toLowerCase();
+
+  const filtered = data.filter(r =>
+    r.c.some(cell =>
+      (cell?.v+"").toLowerCase().includes(key)
+    )
+  );
+
+  const cols = document.querySelectorAll("th");
+  let names = [];
+  cols.forEach(c => names.push(c.innerText));
+
+  render(filtered, names);
+});
+
+</script>
+
+</body>
+</html>
